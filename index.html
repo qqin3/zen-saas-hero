@@ -1,0 +1,1845 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koma — Quiet Workspace (Time-of-Day Zen Garden Hero)</title>
+<style>
+  :root {
+    --accent: #D6457E;
+    --accent-hover: #C2386F;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ECE7F5;
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .hero {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Layer 1: Single-pass GPU WebGL Shader backdrop (Morning <-> Sunset <-> Dusk <-> Midnight + water ripples + lantern + stars) */
+  canvas#bgGL {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: block;
+  }
+
+  /* Layer 3: Foreground bokeh sakura overhang (drapes over "Le" / "bl") + floating petals */
+  canvas#fgOverlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 3;
+    pointer-events: none;
+    display: block;
+  }
+
+  /* Layer 4: Ultra-slim Floating Frosted Top Pill Navbar (exact @demogrgn_ proportion) */
+  .nav-wrap {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    padding: 14px 20px 0;
+  }
+
+  .navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: min(720px, 100%);
+    height: 38px;
+    padding: 0 5px 0 7px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(248, 250, 252, 0.87) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.22), 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    background: var(--accent);
+    display: grid;
+    place-items: center;
+    flex: 0 0 24px;
+    box-shadow: 0 2px 8px rgba(214, 69, 126, 0.35);
+    cursor: pointer;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .brand-mark:hover {
+    transform: rotate(22deg) scale(1.06);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .nav-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font: 500 11.5px/1 var(--sans);
+    color: #27272A;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s ease;
+  }
+
+  .nav-links a:hover {
+    color: var(--accent);
+  }
+
+  .nav-links a svg {
+    width: 10px;
+    height: 10px;
+    opacity: 0.52;
+  }
+
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .nav-icon-btn {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: #52525B;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .nav-icon-btn:hover {
+    background: rgba(15, 23, 42, 0.06);
+    color: #18181B;
+  }
+
+  .search-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.045);
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    color: #71717A;
+    font: 400 11px/1 var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .search-chip svg {
+    width: 11px;
+    height: 11px;
+    opacity: 0.7;
+  }
+
+  .btn-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 0;
+    border-radius: 9999px;
+    font: 500 12px/1 var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+  }
+
+  .btn-pill:active {
+    transform: scale(0.97);
+  }
+
+  .btn-nav-cta {
+    height: 27px;
+    padding: 0 12px;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    box-shadow: 0 2px 8px rgba(214, 69, 126, 0.3);
+  }
+
+  .btn-nav-cta:hover {
+    background: var(--accent-hover);
+  }
+
+  /* Layer 2: Hero Center Stack — sits cleanly behind overhanging sakura bokeh at z:3 */
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-top: clamp(34px, 7.8vh, 74px);
+    padding: 0 24px;
+    max-width: 680px;
+  }
+
+  .announce-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 24px;
+    padding: 0 10px 0 3px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.15);
+    font: 500 10.5px/1 var(--sans);
+    color: #3F3F46;
+    margin-bottom: 16px;
+    text-decoration: none;
+  }
+
+  .announce-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 9999px;
+    background: var(--accent);
+    color: #FFFFFF;
+    font: 600 9.5px/1 var(--sans);
+  }
+
+  /* Delicate, airy ultra-light-to-light headline matching @demogrgn_ */
+  .hero-h1 {
+    margin: 0;
+    font: 300 clamp(38px, 5.2vw, 66px)/1.05 var(--sans);
+    letter-spacing: -0.036em;
+    color: #18181B;
+  }
+
+  .hero-sub {
+    margin: 15px auto 0;
+    max-width: 410px;
+    font: 400 clamp(12.5px, 1.05vw, 14px)/1.58 var(--sans);
+    letter-spacing: -0.006em;
+    color: #475569;
+  }
+
+  .hero-ctas {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin-top: 20px;
+    position: relative;
+    z-index: 6;
+  }
+
+  .btn-primary {
+    height: 35px;
+    padding: 0 16px;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 12px;
+    box-shadow: 0 8px 20px -6px rgba(214, 69, 126, 0.52);
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+
+  .btn-secondary {
+    height: 35px;
+    padding: 0 16px;
+    background: rgba(255, 255, 255, 0.93);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    color: #27272A;
+    font-size: 12px;
+    box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.18);
+  }
+
+  .btn-secondary:hover {
+    background: #FFFFFF;
+  }
+
+  .trust-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+    margin-top: 22px;
+    color: #334155;
+    opacity: 0.86;
+  }
+
+  .trust-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: 500 11px/1 var(--sans);
+    letter-spacing: -0.01em;
+  }
+
+  .trust-item svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  /* Discreet Time-of-Day Interactive Dock (Press H to hide cleanly for recording) */
+  .time-dock {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px 4px 5px;
+    border-radius: 9999px;
+    background: rgba(15, 16, 36, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #F8FAFC;
+    box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.6);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+
+  .time-dock.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+  }
+
+  .td-btn {
+    height: 25px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: rgba(248, 250, 252, 0.74);
+    font: 500 11px/1 var(--sans);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .td-btn:hover {
+    color: #FFFFFF;
+  }
+
+  .td-btn.is-active {
+    background: rgba(255, 255, 255, 0.94);
+    color: #0F172A;
+  }
+
+  .td-play {
+    background: rgba(214, 69, 126, 0.24);
+    color: #FBCFE8;
+    border: 1px solid rgba(214, 69, 126, 0.45);
+  }
+
+  .td-play.is-active {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: var(--accent);
+  }
+
+  .td-slider {
+    width: 74px;
+    accent-color: #D6457E;
+    cursor: pointer;
+    margin: 0 3px;
+  }
+
+  .td-clock, .td-fps {
+    font: 500 10.5px/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .td-clock {
+    min-width: 36px;
+    color: rgba(248, 250, 252, 0.88);
+  }
+
+  .td-fps {
+    min-width: 44px;
+    padding-left: 6px;
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
+    color: #86EFAC;
+  }
+
+  /* ==================== EXACT @demogrgn_ IN-PLACE BAYER-DITHER UI ENTRANCE ==================== */
+  /* Zero vertical/horizontal slide, zero scale bounce: pure in-place dissolve in exact order:
+     1. New Pill (0.58s) -> 2. Both H1 lines together (0.66s) -> 3. Subheadline (0.86s)
+     -> 4. Both CTAs together (0.98s) -> 5. Trust Logos (1.16s) -> 6. Top Navbar LAST (1.32s) */
+  .nav-wrap, .announce-pill, .hero-h1, .hero-sub, .hero-ctas, .trust-row, .time-dock {
+    will-change: opacity, filter;
+  }
+
+  .h1-mask {
+    display: block;
+  }
+
+  .h1-line {
+    display: inline-block;
+  }
+
+  body.is-intro .announce-pill,
+  body.is-intro .hero-h1,
+  body.is-intro .hero-sub,
+  body.is-intro .hero-ctas,
+  body.is-intro .trust-row,
+  body.is-intro .nav-wrap,
+  body.is-intro .time-dock {
+    opacity: 0;
+    filter: blur(2.4px);
+    transition: none !important;
+  }
+
+  body.is-entered .announce-pill {
+    transition: opacity 0.38s ease-out 0.58s, filter 0.42s ease-out 0.58s;
+  }
+  body.is-entered .hero-h1 {
+    transition: opacity 0.46s ease-out 0.66s, filter 0.48s ease-out 0.66s;
+  }
+  body.is-entered .hero-sub {
+    transition: opacity 0.42s ease-out 0.86s, filter 0.44s ease-out 0.86s;
+  }
+  body.is-entered .hero-ctas {
+    transition: opacity 0.42s ease-out 0.98s, filter 0.44s ease-out 0.98s;
+  }
+  body.is-entered .trust-row {
+    transition: opacity 0.40s ease-out 1.16s, filter 0.42s ease-out 1.16s;
+  }
+  body.is-entered .nav-wrap {
+    transition: opacity 0.52s ease-out 1.32s, filter 0.52s ease-out 1.32s;
+  }
+  body.is-entered .time-dock {
+    transition: opacity 0.42s ease-out 1.56s, filter 0.42s ease-out 1.56s;
+  }
+
+  @media (max-width: 720px) {
+    .nav-links, .search-chip { display: none; }
+    .navbar { width: auto; gap: 10px; }
+    .time-dock { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100vw - 20px); overflow-x: auto; }
+    .td-slider { display: none; }
+  }
+</style>
+</head>
+<body class="is-intro">
+<section class="hero" id="hero">
+  <canvas id="bgGL" aria-hidden="true"></canvas>
+
+  <div class="nav-wrap">
+    <header class="navbar">
+      <div class="nav-left">
+        <a class="brand-mark" href="#top" aria-label="Koma home">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="7.2" r="3.1" fill="#fff"/>
+            <circle cx="16.6" cy="10.5" r="3.1" fill="#fff"/>
+            <circle cx="14.8" cy="15.9" r="3.1" fill="#fff"/>
+            <circle cx="9.2" cy="15.9" r="3.1" fill="#fff"/>
+            <circle cx="7.4" cy="10.5" r="3.1" fill="#fff"/>
+            <circle cx="12" cy="12" r="2" fill="#D6457E"/>
+          </svg>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#product">Product<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+          <a href="#docs">Docs</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#resources">Resources<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <button type="button" class="nav-icon-btn" id="cycleBtn" title="Cycle time of day">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="search-chip" aria-label="Quick search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <span>Quick search...</span>
+        </button>
+        <a class="btn-pill btn-nav-cta" href="#start">Get started</a>
+      </div>
+    </header>
+  </div>
+
+  <div class="hero-content">
+    <a class="announce-pill" href="#changelog">
+      <span class="announce-tag">New</span>
+      <span>Quiet workspaces for small teams</span>
+      <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9M9 4.5L12.5 8 9 11.5"/></svg>
+    </a>
+
+    <h1 class="hero-h1" id="heroH1">
+      <span class="h1-mask"><span class="h1-line l1">Let your best ideas</span></span>
+      <span class="h1-mask"><span class="h1-line l2">bloom in quiet.</span></span>
+    </h1>
+    <p class="hero-sub" id="heroSub">
+      Koma is a calm workspace for small teams. Notes, docs,<br>
+      and decisions grow in one place, without the noise.
+    </p>
+
+    <div class="hero-ctas">
+      <a class="btn-pill btn-primary" href="#start">
+        <span>Start for free</span>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9M9 4.5L12.5 8 9 11.5"/></svg>
+      </a>
+      <a class="btn-pill btn-secondary" href="#demo">See how it works</a>
+    </div>
+
+    <div class="trust-row" id="trustRow" aria-label="Trusted teams">
+      <span class="trust-item">
+        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 2l7 4v8l-7 4-7-4V6l7-4zm0 2.4L5 7.2v5.6l5 2.8 5-2.8V7.2l-5-2.8z"/></svg>
+        Kanso
+      </span>
+      <span class="trust-item">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15L10 4l6 11H4z"/></svg>
+        Northbeam
+      </span>
+      <span class="trust-item">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg>
+        Lattice
+      </span>
+      <span class="trust-item">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 10c2-3 5-3 7 0s5 3 7 0M3 14.5c2-3 5-3 7 0s5 3 7 0"/></svg>
+        Tidepool
+      </span>
+      <span class="trust-item">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13M3.5 10h13"/></svg>
+        Meridian
+      </span>
+    </div>
+  </div>
+
+  <canvas id="fgOverlay" aria-hidden="true"></canvas>
+
+  <!-- Interactive Time-of-Day Dock (Press H to hide cleanly for recording) -->
+  <div class="time-dock" id="timeDock" role="toolbar" aria-label="Time of day controls">
+    <button type="button" class="td-btn" id="replayBtn" title="Replay opening (R)">Replay</button>
+    <button type="button" class="td-btn td-play is-active" id="playBtn" title="Continuous 24h timelapse">Timelapse</button>
+    <button type="button" class="td-btn" id="liveBtn" title="Use your real local clock">Live</button>
+    <button type="button" class="td-btn" data-hour="10.5">Morning</button>
+    <button type="button" class="td-btn" data-hour="17.8">Sunset</button>
+    <button type="button" class="td-btn" data-hour="19.6">Dusk</button>
+    <button type="button" class="td-btn" data-hour="23.4">Night</button>
+    <input type="range" class="td-slider" id="hourSlider" min="0" max="24" step="0.05" value="10.5" aria-label="Hour of day">
+    <span class="td-clock" id="clockLabel">10:30</span>
+    <span class="td-fps" id="fpsLabel">-- fps</span>
+  </div>
+</section>
+
+<script>
+(() => {
+  const bgCanvas = document.getElementById("bgGL");
+  const fgCanvas = document.getElementById("fgOverlay");
+  const fgCtx = fgCanvas.getContext("2d", { alpha: true });
+
+  const heroH1 = document.getElementById("heroH1");
+  const heroSub = document.getElementById("heroSub");
+  const trustRow = document.getElementById("trustRow");
+  const replayBtn = document.getElementById("replayBtn");
+  const playBtn = document.getElementById("playBtn");
+  const liveBtn = document.getElementById("liveBtn");
+  const hourSlider = document.getElementById("hourSlider");
+  const clockLabel = document.getElementById("clockLabel");
+  const fpsLabel = document.getElementById("fpsLabel");
+  const timeDock = document.getElementById("timeDock");
+  const presetBtns = Array.from(document.querySelectorAll("[data-hour]"));
+  const cycleBtn = document.getElementById("cycleBtn");
+
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  let DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+
+  /* ==================== WEBGL SINGLE-QUAD CINEMA SHADER ==================== */
+  const IS_RECORD = new URLSearchParams(window.location.search).get("record") === "1";
+  const gl = bgCanvas.getContext("webgl", { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: IS_RECORD, powerPreference: "high-performance" });
+
+  const vsSrc = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const fsSrc = `
+    precision mediump float;
+    varying vec2 vUv;
+
+    uniform sampler2D uTexMorning;
+    uniform sampler2D uTexSunset;
+    uniform sampler2D uTexNight;
+    uniform vec3 uWeights;      // x: morning, y: sunset, z: night (sum = 1)
+    uniform vec2 uParallax;     // subtle mouse offset
+    uniform float uZoom;        // cinematic intro dolly zoom
+    uniform float uExposure;    // intro light bloom
+    uniform float uTime;
+    uniform float uLantern;     // 0..1 lantern flame & pond reflection boost
+    uniform float uNightGrade;  // 0..1 deeper midnight meadow shadow around lantern
+    uniform float uStars;       // 0..1 subtle extra star twinkle
+    uniform float uReveal;      // 0..1 radial pixel-mosaic opening reveal (1 = complete)
+    uniform vec2 uCoverScale;   // aspect-preserving object-fit: cover scale
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash(i);
+      float b = hash(i + vec2(1.0, 0.0));
+      float c = hash(i + vec2(0.0, 1.0));
+      float d = hash(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    // 4x4 ordered Bayer matrix threshold (0..1) for authentic @demogrgn_ startup dither canvas
+    float bayer4(vec2 px) {
+      vec2 m = mod(floor(px), 4.0);
+      float x = m.x;
+      float y = m.y;
+      float bit0 = mod(x, 2.0) + 2.0 * mod(y, 2.0);
+      float bit1 = floor(x * 0.5) + 2.0 * floor(y * 0.5);
+      // Standard Bayer ordering approximation
+      float v = mod(bit0 * 4.0 + bit1, 16.0);
+      return (v + 0.5) / 16.0;
+    }
+
+    void main() {
+      // Aspect-preserving cover UV (y=0 top, y=1 bottom)
+      vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
+      vec2 uv = (screenUv - 0.5) * uCoverScale / uZoom + 0.5;
+
+      // Subtle depth-layered parallax (foreground pond & corners shift slightly more)
+      float depthFactor = mix(0.45, 1.15, smoothstep(0.25, 0.92, uv.y));
+      uv += uParallax * depthFactor;
+      uv = clamp(uv, 0.002, 0.998);
+
+      // Real-time animated water ripple refraction strictly inside the oval Koi pond!
+      vec2 pondDelta = (uv - vec2(0.485, 0.875)) / vec2(0.365, 0.072);
+      float pondDist = dot(pondDelta, pondDelta);
+      float pondMask = smoothstep(1.08, 0.62, pondDist);
+
+      vec2 sampleUv = uv;
+      if (pondMask > 0.001) {
+        float w1 = sin(uv.y * 145.0 - uTime * 3.1 + uv.x * 24.0);
+        float w2 = cos(uv.x * 65.0 + uTime * 2.2 - uv.y * 90.0);
+        sampleUv.x += (w1 * 0.0026 + w2 * 0.0012) * pondMask;
+        sampleUv.y += w2 * 0.0011 * pondMask;
+        sampleUv = clamp(sampleUv, 0.002, 0.998);
+      }
+
+      // Sample all 3 pixel-locked Blender-grade 3D renders
+      vec3 colM = texture2D(uTexMorning, sampleUv).rgb;
+      vec3 colS = texture2D(uTexSunset, sampleUv).rgb;
+      vec3 colN = texture2D(uTexNight, sampleUv).rgb;
+      vec3 col = colM * uWeights.x + colS * uWeights.y + colN * uWeights.z;
+
+      // Subtle living water specular shimmer in pond
+      if (pondMask > 0.01) {
+        float glint = pow(max(0.0, sin(uv.x * 92.0 + uTime * 1.9) * cos(uv.y * 160.0 - uTime * 2.6)), 6.0);
+        col += vec3(0.22, 0.24, 0.28) * glint * pondMask * (1.0 - uNightGrade * 0.55);
+      }
+
+      // Compute pure-sky mask from Morning render so stars NEVER bleed over pink sakura / orange maple bokeh
+      float skyMask = smoothstep(0.012, 0.055, colM.b - colM.r)
+                    * smoothstep(0.72, 0.85, colM.b)
+                    * smoothstep(0.49, 0.27, uv.y);
+
+      // Deepen midnight foliage, mountains, meadow & pond around the glowing stone lantern (matches @demogrgn_ moody night!)
+      if (uNightGrade > 0.01) {
+        float foliageMask = 1.0 - skyMask;
+        float groundMask = smoothstep(0.54, 0.76, uv.y);
+        // Protect warm light pool around the stone lantern (0.594, 0.728) & its pond reflection (0.592, 0.902)
+        float dLan = length((uv - vec2(0.594, 0.735)) * vec2(1.0, 1.35));
+        float dRef = length((uv - vec2(0.592, 0.895)) * vec2(1.4, 2.2));
+        float warmKeep = min(1.0, smoothstep(0.18, 0.03, dLan) + smoothstep(0.14, 0.02, dRef) * 0.85);
+
+        // 1. Moonlit shadow grading on upper/side foreground trees & mountains (so sakura/maple dim naturally at night)
+        float upperTreeMask = foliageMask * (1.0 - groundMask * 0.65);
+        col *= mix(1.0, 0.56, upperTreeMask * uNightGrade * (1.0 - warmKeep));
+        col = mix(col, col * vec3(0.76, 0.77, 1.12), upperTreeMask * uNightGrade * 0.55 * (1.0 - warmKeep));
+
+        // 2. Deeper moody contrast on lower meadow & pond away from lantern light pool
+        float darken = mix(1.0, 0.48, groundMask * uNightGrade * (1.0 - warmKeep));
+        col *= darken;
+        col = mix(col, col * vec3(0.72, 0.78, 1.12), groundMask * uNightGrade * 0.50 * (1.0 - warmKeep));
+      }
+
+      // Real-time flickering warm golden Stone Lantern halo + shimmering pond reflection
+      if (uLantern > 0.01) {
+        float flick = 0.91 + 0.09 * sin(uTime * 7.8) * cos(uTime * 4.7);
+        float lanGlow = exp(-dot((uv - vec2(0.594, 0.728)) * vec2(1.6, 1.15), (uv - vec2(0.594, 0.728)) * vec2(1.6, 1.15)) * 42.0);
+        float lanCore = exp(-dot((uv - vec2(0.594, 0.728)) * vec2(1.6, 1.15), (uv - vec2(0.594, 0.728)) * vec2(1.6, 1.15)) * 360.0);
+        vec2 refD = (uv - vec2(0.592, 0.902)) * vec2(3.6, 6.2);
+        float refWave = 0.72 + 0.28 * sin(uv.y * 180.0 - uTime * 5.2);
+        float refGlow = exp(-dot(refD, refD) * 4.5) * pondMask * refWave;
+
+        col += vec3(1.0, 0.74, 0.24) * lanGlow * 0.44 * uLantern * flick;
+        col += vec3(1.0, 0.96, 0.76) * lanCore * 0.60 * uLantern * flick;
+        col += vec3(1.0, 0.80, 0.30) * refGlow * 0.58 * uLantern * flick;
+      }
+
+      // Delicate circular twinkling stars strictly in open sky (zero bleed over sakura/maple bokeh!)
+      if (uStars > 0.02 && skyMask > 0.05) {
+        vec2 cell = uv * vec2(165.0, 94.0);
+        vec2 id = floor(cell);
+        vec2 f = fract(cell) - 0.5;
+        float st = hash(id);
+        if (st > 0.985) {
+          vec2 jitter = (vec2(hash(id + 7.1), hash(id + 19.3)) - 0.5) * 0.52;
+          float d = length(f - jitter);
+          float dotStar = smoothstep(0.24, 0.04, d);
+          float tw = 0.45 + 0.55 * sin(uTime * (2.4 + fract(st * 53.0) * 4.0) + st * 90.0);
+          col += vec3(0.95, 0.96, 1.0) * dotStar * tw * skyMask * uStars * 0.92;
+        }
+      }
+
+      col *= uExposure;
+
+      // Exact @demogrgn_ Radial Center-Outward Pixel-Mosaic Dissolve Opening (0.00s -> 1.15s)
+      if (uReveal < 0.998) {
+        vec2 gridRes = vec2(128.0, 72.0);
+        vec2 cellId = floor(uv * gridRes);
+        vec2 cellUv = (cellId + 0.5) / gridRes;
+
+        // Open-sky pixel classifier (all the way down to mountain horizon uv.y ~ 0.58)
+        float isOpenSky = smoothstep(0.01, 0.048, colM.b - colM.r)
+                        * smoothstep(0.78, 0.89, colM.b)
+                        * smoothstep(0.64, 0.54, uv.y);
+
+        // Pale pastel lavender-blue Bayer-dithered starting canvas (matches burst_08 exactly!)
+        vec3 mistSkyTop = vec3(0.84, 0.91, 0.97);
+        vec3 mistSkyLow = vec3(0.92, 0.89, 0.96);
+        vec3 mistFloor  = vec3(0.945, 0.925, 0.965);
+        float belowHoriz = smoothstep(0.62, 0.65, uv.y);
+        vec3 baseCanvas = mix(mix(mistSkyTop, mistSkyLow, smoothstep(0.0, 0.64, uv.y)), mistFloor, belowHoriz);
+        float bayer = bayer4(gl_FragCoord.xy * 0.35);
+        float ditherStrength = (1.0 - smoothstep(0.55, 0.98, uReveal)) * 0.036;
+        baseCanvas += (bayer - 0.5) * ditherStrength;
+
+        // Expanding radial distance field from distant central mountain (0.49, 0.55)
+        vec2 rel = (cellUv - vec2(0.49, 0.55)) * vec2(0.92, 1.46);
+        float n1 = vnoise(cellUv * 9.5);
+        float h1 = hash(cellId + 13.7);
+        float h2 = hash(cellId + 71.3);
+        float dist = length(rel) + (n1 - 0.5) * 0.16 + (h1 - 0.5) * 0.15;
+
+        // Smooth radial wave sweep from central mountain outward across hills, pond, bridge, trees & corners
+        float easeR = 1.0 - pow(1.0 - min(1.0, uReveal * 1.14), 2.3);
+        float frontR = mix(0.06, 1.26, easeR);
+        float delta = dist - frontR;
+
+        // Crisp sakura-pink mosaic frontier squares (#FFE3F1, #F7A8CE, #E676AC, #CC4E89)
+        vec3 pinkSpark = h2 < 0.28 ? vec3(0.98, 0.84, 0.91)
+                       : h2 < 0.62 ? vec3(0.95, 0.62, 0.78)
+                       : h2 < 0.86 ? vec3(0.88, 0.45, 0.66)
+                       : vec3(0.78, 0.32, 0.55);
+
+        float revealFadeOut = 1.0 - smoothstep(0.86, 0.998, uReveal);
+        if (delta > 0.12) {
+          float skyAhead = isOpenSky * smoothstep(0.0, 0.60, uReveal) * 0.52;
+          col = mix(baseCanvas, col, skyAhead);
+        } else if (delta > 0.0) {
+          float sparkProb = (1.0 - delta / 0.12) * 0.68 * revealFadeOut;
+          if (h2 < sparkProb && isOpenSky < 0.55) {
+            col = mix(baseCanvas, pinkSpark, 0.90);
+          } else {
+            float skyAhead = isOpenSky * smoothstep(0.0, 0.65, uReveal) * 0.62;
+            col = mix(baseCanvas, col, skyAhead);
+          }
+        } else if (delta > -0.11) {
+          float innerT = -delta / 0.11;
+          float pinkChance = (1.0 - innerT) * 0.56 * revealFadeOut;
+          if (h1 < pinkChance && isOpenSky < 0.55) {
+            col = mix(col, pinkSpark, 0.84 * revealFadeOut);
+          } else if (h2 > innerT * 1.25 && isOpenSky < 0.55) {
+            col = mix(baseCanvas, col, innerT);
+          }
+        }
+        col += (bayer - 0.5) * ditherStrength * 0.45 * isOpenSky;
+      }
+
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {
+    texM: gl.getUniformLocation(prog, "uTexMorning"),
+    texS: gl.getUniformLocation(prog, "uTexSunset"),
+    texN: gl.getUniformLocation(prog, "uTexNight"),
+    weights: gl.getUniformLocation(prog, "uWeights"),
+    parallax: gl.getUniformLocation(prog, "uParallax"),
+    zoom: gl.getUniformLocation(prog, "uZoom"),
+    exposure: gl.getUniformLocation(prog, "uExposure"),
+    time: gl.getUniformLocation(prog, "uTime"),
+    lantern: gl.getUniformLocation(prog, "uLantern"),
+    nightGrade: gl.getUniformLocation(prog, "uNightGrade"),
+    stars: gl.getUniformLocation(prog, "uStars"),
+    reveal: gl.getUniformLocation(prog, "uReveal"),
+    coverScale: gl.getUniformLocation(prog, "uCoverScale")
+  };
+  gl.uniform1i(U.texM, 0);
+  gl.uniform1i(U.texS, 1);
+  gl.uniform1i(U.texN, 2);
+
+  /* Load 3 pixel-locked sky-cleaned renders + generate razor-sharp high-DPI 3D voxel foreground branches */
+  const imgMorning = new Image();
+  const imgSunset = new Image();
+  const imgNight = new Image();
+  let loadedCount = 0;
+  let imgW = 1344, imgH = 756;
+
+  function uploadTex(unit, img) {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+    return tex;
+  }
+
+  /* ==================== RAZOR-SHARP 3D VOXEL FOREGROUND CANOPY GENERATOR ==================== */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Exact palettes sampled from the razor-sharp midground voxel sakura & maple trees across Morning / Sunset / Night
+  const VOXEL_PALETTES = {
+    sakura: {
+      m: {
+        bark: "#2E171B",
+        tones: [
+          ["#FFF7FB", "#FFE3F0", "#F2B6D4"], // bright sunlit white-pink
+          ["#FFEBF4", "#FFC7E2", "#E690BA"], // light pastel sakura
+          ["#FFD4E8", "#F7A2C9", "#D773A2"], // core cherry pink
+          ["#F6B0D1", "#E77EB0", "#C05688"], // mid rose
+          ["#E58CB6", "#CD5B92", "#9E3769"], // deep underside rose
+          ["#D4719F", "#B54379", "#832754"]  // shadow crevice berry
+        ]
+      },
+      s: {
+        bark: "#2A1420",
+        tones: [
+          ["#FFE6DA", "#FFBFBA", "#DB8899"], // warm peach-gold rim light
+          ["#FFD0C8", "#F49EA8", "#C86B84"], // sunset rose
+          ["#F3B2BE", "#DE7E96", "#AF5271"], // twilight pink
+          ["#DE93A9", "#C56384", "#923E61"], // dusky magenta
+          ["#C37694", "#A44B71", "#762E52"], // deep plum rose
+          ["#A75B7D", "#88385E", "#5B2142"]  // shadow plum
+        ]
+      },
+      n: {
+        bark: "#170F22",
+        tones: [
+          ["#BA86B6", "#966298", "#6A4073"], // moonlit lavender-sakura
+          ["#A570A4", "#815087", "#593464"], // soft midnight pink
+          ["#8F5C91", "#6D4076", "#4A2A57"], // core night blossom
+          ["#7A4A80", "#5B3267", "#3C214A"], // shaded violet-rose
+          ["#643B6E", "#482656", "#2E183D"], // deep indigo-rose
+          ["#502E5B", "#371C46", "#221230"]  // night shadow core
+        ]
+      }
+    },
+    maple: {
+      m: {
+        bark: "#2B1510",
+        tones: [
+          ["#FFD040", "#FFA81A", "#DC780A"], // sunlit golden-amber tip
+          ["#FFAD24", "#F47812", "#C94D09"], // bright autumn orange
+          ["#F58218", "#E35210", "#B23009"], // core vermilion maple
+          ["#E45E14", "#C9330E", "#961E0A"], // crimson maple
+          ["#CA4110", "#AC220C", "#7A1408"], // deep red underside
+          ["#A72B0E", "#881709", "#5C0D06"]  // shadow crimson
+        ]
+      },
+      s: {
+        bark: "#241114",
+        tones: [
+          ["#FFC458", "#F48E24", "#C55C14"], // fiery sunset gold
+          ["#F49630", "#DF641C", "#AA3D12"], // warm sunset orange
+          ["#E06E24", "#C7421A", "#912614"], // burning vermilion
+          ["#C54E22", "#A92B18", "#771A12"], // deep ruby
+          ["#A3381E", "#871E16", "#5E1211"], // twilight mahogany
+          ["#83281B", "#691614", "#460D0E"]  // dark shadow crimson
+        ]
+      },
+      n: {
+        bark: "#160D1A",
+        tones: [
+          ["#9E5942", "#7D3E33", "#562628"], // moonlit amber edge
+          ["#8A4537", "#6B2F2B", "#491D23"], // muted night orange
+          ["#763530", "#592325", "#3C161E"], // night russet maple
+          ["#63292A", "#491B21", "#31111B"], // deep night crimson
+          ["#512025", "#3B151D", "#260D17"], // shadow burgundy
+          ["#401820", "#2E1019", "#1D0A13"]  // midnight bark-red
+        ]
+      }
+    }
+  };
+
+  // Build deterministic 3D voxel clusters for each overhanging branch (normalized to 1344x756 coordinate space)
+  function buildBranchData() {
+    const r = mulberry32(9081723);
+
+    function makeVoxelBranch(kind, pivot, twigs, blobs) {
+      const voxels = [];
+      for (const b of blobs) {
+        const count = b.n;
+        for (let i = 0; i < count; i++) {
+          const a = r() * Math.PI * 2;
+          const rad = Math.pow(r(), 0.62);
+          const x = b.cx + Math.cos(a) * b.rx * rad;
+          const y = b.cy + Math.sin(a) * b.ry * rad;
+          const z = (0.5 - Math.sin(a) * rad * 0.45) * 0.65 + r() * 0.35;
+          const size = (b.sMin + r() * (b.sMax - b.sMin));
+          const lightScore = (1.0 - (y - (b.cy - b.ry)) / (b.ry * 2.1)) * 0.55 + z * 0.45 + (r() - 0.5) * 0.38;
+          const toneIdx = Math.max(0, Math.min(5, Math.floor((1.0 - lightScore) * 6)));
+          const rot = (r() - 0.5) * 0.12;
+          // Per-voxel in-place materialization timestamp (0.44s -> 1.72s, matching @demogrgn_ intro_c_00..08!)
+          const radial = Math.hypot((x - 0.48) * 0.85, (y - 0.36) * 1.15);
+          const revealT = 0.44 + Math.min(0.84, radial * 0.86) + r() * 0.42;
+          voxels.push({ x, y, z, size, toneIdx, rot, revealT });
+        }
+      }
+      voxels.sort((a, b) => a.z - b.z);
+      return { kind, pivot, twigs, voxels };
+    }
+
+    // 1. Upper-left main cherry canopy sweep (frames top-left & cleanly covers left midground tree shoulder)
+    const L1 = makeVoxelBranch(
+      "sakura",
+      { x: 0.0, y: 0.02 },
+      [
+        [[ -0.02, 0.03 ], [ 0.09, 0.05 ], [ 0.19, 0.07 ], [ 0.26, 0.10 ]],
+        [[ 0.06, 0.05 ], [ 0.11, 0.13 ], [ 0.15, 0.20 ]]
+      ],
+      [
+        { cx: 0.04, cy: 0.03, rx: 0.088, ry: 0.068, n: 155, sMin: 9,  sMax: 18 },
+        { cx: 0.14, cy: 0.04, rx: 0.098, ry: 0.070, n: 170, sMin: 9,  sMax: 17 },
+        { cx: 0.23, cy: 0.06, rx: 0.082, ry: 0.064, n: 135, sMin: 8,  sMax: 16 },
+        { cx: 0.05, cy: 0.13, rx: 0.074, ry: 0.060, n: 115, sMin: 9,  sMax: 16 },
+        { cx: 0.15, cy: 0.14, rx: 0.078, ry: 0.062, n: 120, sMin: 8,  sMax: 15 },
+        { cx: 0.14, cy: 0.27, rx: 0.055, ry: 0.062, n: 95,  sMin: 7,  sMax: 14 },
+        { cx: 0.27, cy: 0.12, rx: 0.060, ry: 0.056, n: 90,  sMin: 8,  sMax: 15 }
+      ]
+    );
+
+    // 2. Delicate overhanging sakura spray lightly kissing "L" / "b" of headline (airy lacy gaps, no heavy twigs!)
+    const L2 = makeVoxelBranch(
+      "sakura",
+      { x: 0.25, y: 0.05 },
+      [
+        [[ 0.24, 0.08 ], [ 0.29, 0.14 ], [ 0.31, 0.19 ]]
+      ],
+      [
+        { cx: 0.31, cy: 0.15, rx: 0.050, ry: 0.048, n: 64, sMin: 7,  sMax: 14 },
+        { cx: 0.33, cy: 0.22, rx: 0.040, ry: 0.044, n: 46, sMin: 7,  sMax: 13 },
+        { cx: 0.31, cy: 0.29, rx: 0.032, ry: 0.036, n: 32, sMin: 6,  sMax: 12 },
+        { cx: 0.33, cy: 0.35, rx: 0.024, ry: 0.028, n: 20, sMin: 6,  sMax: 11 },
+        { cx: 0.23, cy: 0.21, rx: 0.044, ry: 0.042, n: 52, sMin: 7,  sMax: 13 },
+        { cx: 0.25, cy: 0.28, rx: 0.032, ry: 0.034, n: 30, sMin: 6,  sMax: 12 },
+        { cx: 0.36, cy: 0.11, rx: 0.028, ry: 0.026, n: 22, sMin: 6,  sMax: 11 }
+      ]
+    );
+
+    // 3. Upper-right sweeping autumn maple bough (matches midground Blender voxel maple style 1:1!)
+    const R1 = makeVoxelBranch(
+      "maple",
+      { x: 1.02, y: 0.08 },
+      [
+        [[ 1.02, 0.07 ], [ 0.92, 0.11 ], [ 0.83, 0.14 ]]
+      ],
+      [
+        { cx: 0.97, cy: 0.08, rx: 0.070, ry: 0.058, n: 145, sMin: 9,  sMax: 17 },
+        { cx: 0.90, cy: 0.11, rx: 0.075, ry: 0.058, n: 155, sMin: 8,  sMax: 16 },
+        { cx: 0.83, cy: 0.14, rx: 0.068, ry: 0.052, n: 135, sMin: 8,  sMax: 15 },
+        { cx: 0.77, cy: 0.17, rx: 0.048, ry: 0.038, n: 85,  sMin: 7,  sMax: 14 },
+        { cx: 0.89, cy: 0.04, rx: 0.058, ry: 0.040, n: 90,  sMin: 8,  sMax: 15 }
+      ]
+    );
+
+    return [
+      { id: "L1", data: L1, swayAmp: 0.009, swayFreq: 0.85, phase: 0.0,  para: 0.78, introDx: -22, introDy: -16 },
+      { id: "L2", data: L2, swayAmp: 0.014, swayFreq: 1.15, phase: 1.3,  para: 0.92, introDx: -28, introDy: -12 },
+      { id: "R1", data: R1, swayAmp: 0.010, swayFreq: 0.95, phase: 2.6,  para: 0.84, introDx:  26, introDy: -14 }
+    ];
+  }
+
+  const BRANCHES = buildBranchData();
+  let branchSprites = [];
+
+  function drawCrispVoxel(ctx, x, y, s, colors, rot) {
+    const hs = s * 0.5;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+
+    // Clean flat-shaded Blender voxel cube (matches midground voxel trees — zero muddy dark borders!)
+    ctx.fillStyle = colors[1];
+    ctx.fillRect(-hs, -hs, s, s);
+
+    // Subtle sunlit top facet (matches directional sun from upper-left/top)
+    const topH = Math.max(1.8, s * 0.20);
+    ctx.fillStyle = colors[0];
+    ctx.fillRect(-hs, -hs, s, topH);
+
+    // Clean shaded lower-right 3D side facet
+    const sideW = Math.max(1.8, s * 0.22);
+    ctx.fillStyle = colors[2];
+    ctx.fillRect(hs - sideW, -hs + topH, sideW, s - topH);
+    ctx.fillRect(-hs, hs - sideW * 0.8, s, sideW * 0.8);
+
+    ctx.restore();
+  }
+
+  function renderBranchSprite(branch, stateKey, baseW, baseH, dpr) {
+    const pal = VOXEL_PALETTES[branch.data.kind][stateKey];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const scale = baseW / 1344;
+    for (const v of branch.data.voxels) {
+      const px = v.x * baseW;
+      const py = v.y * baseH;
+      const pad = v.size * scale * 1.4 + 4;
+      if (px - pad < minX) minX = px - pad;
+      if (py - pad < minY) minY = py - pad;
+      if (px + pad > maxX) maxX = px + pad;
+      if (py + pad > maxY) maxY = py + pad;
+    }
+    const bx = Math.floor(minX);
+    const by = Math.floor(minY);
+    const bw = Math.ceil(maxX - bx);
+    const bh = Math.ceil(maxY - by);
+
+    const c = document.createElement("canvas");
+    c.width = Math.max(2, Math.round(bw * dpr));
+    c.height = Math.max(2, Math.round(bh * dpr));
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(-bx, -by);
+
+    // 1. Subtle woody branch twigs tucked inside canopy core
+    ctx.strokeStyle = pal.bark;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const twig of branch.data.twigs) {
+      for (let i = 0; i < twig.length - 1; i++) {
+        ctx.lineWidth = Math.max(1.8, (5.2 - i * 1.3) * scale);
+        ctx.beginPath();
+        ctx.moveTo(twig[i][0] * baseW, twig[i][1] * baseH);
+        ctx.lineTo(twig[i + 1][0] * baseW, twig[i + 1][1] * baseH);
+        ctx.stroke();
+      }
+    }
+
+    // 2. All 3D-shaded crisp voxel cubes back-to-front
+    for (const v of branch.data.voxels) {
+      drawCrispVoxel(
+        ctx,
+        v.x * baseW,
+        v.y * baseH,
+        v.size * scale,
+        pal.tones[v.toneIdx],
+        v.rot
+      );
+    }
+
+    return { canvas: c, bx, by, bw, bh };
+  }
+
+  function rebuildBranchSprites() {
+    const viewW = W / coverScaleX;
+    const viewH = H / coverScaleY;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+    branchSprites = BRANCHES.map((b) => {
+      const m = renderBranchSprite(b, "m", viewW, viewH, dpr);
+      const s = renderBranchSprite(b, "s", viewW, viewH, dpr);
+      const n = renderBranchSprite(b, "n", viewW, viewH, dpr);
+      return {
+        meta: b,
+        m, s, n,
+        pivX: b.data.pivot.x * viewW,
+        pivY: b.data.pivot.y * viewH
+      };
+    });
+  }
+
+  function onAssetLoaded() {
+    loadedCount++;
+    if (loadedCount < 3) return;
+    imgW = imgMorning.naturalWidth || 1344;
+    imgH = imgMorning.naturalHeight || 756;
+    uploadTex(0, imgMorning);
+    uploadTex(1, imgSunset);
+    uploadTex(2, imgNight);
+    resize();
+    window.__zenReady = true;
+    if (!RECORD_MODE) {
+      requestAnimationFrame(() => triggerOpening(false));
+    }
+  }
+
+  for (const [img, url] of [
+    [imgMorning, "bg_morning.jpg?v=open1"],
+    [imgSunset, "bg_sunset.jpg?v=open1"],
+    [imgNight, "bg_night.jpg?v=open1"]
+  ]) {
+    img.onload = onAssetLoaded;
+    img.src = url;
+  }
+
+  let coverScaleX = 1, coverScaleY = 1;
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2.0);
+    bgCanvas.width = Math.round(W * Math.min(DPR, 1.5));
+    bgCanvas.height = Math.round(H * Math.min(DPR, 1.5));
+    gl.viewport(0, 0, bgCanvas.width, bgCanvas.height);
+
+    fgCanvas.width = Math.round(W * DPR);
+    fgCanvas.height = Math.round(H * DPR);
+    fgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const viewAsp = W / H;
+    const imgAsp = imgW / imgH;
+    if (viewAsp > imgAsp) {
+      coverScaleX = 1.0;
+      coverScaleY = imgAsp / viewAsp;
+    } else {
+      coverScaleX = viewAsp / imgAsp;
+      coverScaleY = 1.0;
+    }
+    rebuildBranchSprites();
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  /* ==================== CRISP DRIFTING SAKURA PETALS ==================== */
+  const rand = mulberry32(20261209);
+  const PETALS = Array.from({ length: 48 }, () => ({
+    x: rand(),
+    y: rand(),
+    vx: 0.015 + rand() * 0.024,
+    vy: 0.018 + rand() * 0.028,
+    size: 2.4 + rand() * 3.4,
+    rot: rand() * Math.PI * 2,
+    vrot: (rand() - 0.5) * 2.4,
+    wobble: rand() * Math.PI * 2,
+    isVoxel: rand() > 0.55,
+    isLight: rand() > 0.45
+  }));
+
+  /* ==================== CONTINUOUS 24H ATMOSPHERE INTERPOLATION ==================== */
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerpRgb(c1, c2, t) {
+    return `rgb(${Math.round(lerp(c1[0], c2[0], t))},${Math.round(lerp(c1[1], c2[1], t))},${Math.round(lerp(c1[2], c2[2], t))})`;
+  }
+
+  // Smooth keyframe table mapping hour -> weights (wM, wS, wN), lantern, nightGrade, stars, textLight
+  const KEYS = [
+    { h: 0.0,  wM: 0.00, wS: 0.00, wN: 1.00, lan: 1.00, ng: 1.00, st: 1.00, tl: 1.00 }, // Midnight
+    { h: 5.5,  wM: 0.00, wS: 0.40, wN: 0.60, lan: 0.72, ng: 0.65, st: 0.50, tl: 0.95 }, // Pre-dawn
+    { h: 7.2,  wM: 0.52, wS: 0.48, wN: 0.00, lan: 0.15, ng: 0.05, st: 0.00, tl: 0.18 }, // Early Morning
+    { h: 9.8,  wM: 1.00, wS: 0.00, wN: 0.00, lan: 0.00, ng: 0.00, st: 0.00, tl: 0.00 }, // Crisp Morning
+    { h: 14.5, wM: 1.00, wS: 0.00, wN: 0.00, lan: 0.00, ng: 0.00, st: 0.00, tl: 0.00 }, // Afternoon
+    { h: 17.8, wM: 0.00, wS: 1.00, wN: 0.00, lan: 0.62, ng: 0.14, st: 0.10, tl: 0.92 }, // Golden-Rose Sunset
+    { h: 19.6, wM: 0.00, wS: 0.48, wN: 0.52, lan: 0.90, ng: 0.58, st: 0.62, tl: 1.00 }, // Violet Dusk
+    { h: 22.2, wM: 0.00, wS: 0.00, wN: 1.00, lan: 1.00, ng: 1.00, st: 1.00, tl: 1.00 }  // Starry Midnight
+  ];
+
+  function sampleHour(hour) {
+    const h = ((hour % 24) + 24) % 24;
+    let k0 = KEYS[KEYS.length - 1], k1 = KEYS[0];
+    let span = (24 - k0.h) + k1.h;
+    let local = h >= k0.h ? (h - k0.h) : (24 - k0.h + h);
+    for (let i = 0; i < KEYS.length - 1; i++) {
+      if (h >= KEYS[i].h && h <= KEYS[i + 1].h) {
+        k0 = KEYS[i]; k1 = KEYS[i + 1];
+        span = k1.h - k0.h;
+        local = h - k0.h;
+        break;
+      }
+    }
+    const raw = span > 0 ? local / span : 0;
+    const t = raw * raw * (3 - 2 * raw);
+    return {
+      wM: lerp(k0.wM, k1.wM, t),
+      wS: lerp(k0.wS, k1.wS, t),
+      wN: lerp(k0.wN, k1.wN, t),
+      lan: lerp(k0.lan, k1.lan, t),
+      ng: lerp(k0.ng, k1.ng, t),
+      st: lerp(k0.st, k1.st, t),
+      tl: lerp(k0.tl, k1.tl, t)
+    };
+  }
+
+  /* ==================== CONTROLS, OPENING CHOREOGRAPHY & PARALLAX ==================== */
+  let mouseX = 0, mouseY = 0, curMx = 0, curMy = 0;
+  window.addEventListener("pointermove", (e) => {
+    mouseX = (e.clientX / W - 0.5) * 2;
+    mouseY = (e.clientY / H - 0.5) * 2;
+  }, { passive: true });
+
+  let mode = "timelapse"; // "timelapse" | "live" | "manual"
+  let currentHour = 10.5;
+  let targetHour = 10.5;
+  let elapsed = 0;
+  let lastDomHour = -999;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const RECORD_MODE = new URLSearchParams(window.location.search).get("record") === "1";
+  const INTRO_DUR = 2.05; // Full @demogrgn_ 2.0s pixel-mosaic reveal + 6-step in-place UI entrance
+  const INTRO_HOLD_MORNING = 2.55; // Hold crisp Morning briefly after reveal settles before timelapse morph
+  let introStartTs = reducedMotion ? -1e9 : performance.now();
+  let introAge = reducedMotion ? INTRO_HOLD_MORNING : 0;
+
+  if (RECORD_MODE) {
+    timeDock.classList.add("is-hidden");
+    timeDock.style.display = "none";
+  }
+
+  function finishIntroNow() {
+    introStartTs = performance.now() - INTRO_HOLD_MORNING * 1000;
+    introAge = INTRO_HOLD_MORNING;
+    document.body.classList.remove("is-intro");
+    document.body.classList.add("is-entered");
+  }
+
+  // Cached bounding boxes for subtle in-place pixel-dither sparkle overlay on each UI stage
+  const UI_STAGES = [
+    { el: document.querySelector(".announce-pill"), t0: 0.58, t1: 0.96, tint: "rgba(242, 146, 192, 0.72)" },
+    { el: heroH1,                                   t0: 0.66, t1: 1.12, tint: "rgba(232, 236, 246, 0.78)" },
+    { el: heroSub,                                  t0: 0.86, t1: 1.28, tint: "rgba(232, 236, 246, 0.75)" },
+    { el: document.querySelector(".hero-ctas"),     t0: 0.98, t1: 1.40, tint: "rgba(244, 166, 204, 0.72)" },
+    { el: trustRow,                                 t0: 1.16, t1: 1.56, tint: "rgba(226, 232, 244, 0.74)" },
+    { el: document.querySelector(".nav-wrap"),      t0: 1.32, t1: 1.86, tint: "rgba(248, 246, 252, 0.82)", boxEl: document.querySelector(".navbar") }
+  ];
+
+  function triggerOpening(resetTime = true) {
+    if (reducedMotion) {
+      finishIntroNow();
+      return;
+    }
+    introStartTs = performance.now();
+    introAge = 0;
+    if (resetTime) {
+      currentHour = 10.5;
+      targetHour = 10.5;
+      lastDomHour = -999;
+      updateDockUI();
+    }
+    for (let i = 0; i < 24; i++) {
+      PETALS[i].x = 0.05 + rand() * 0.28;
+      PETALS[i].y = 0.04 + rand() * 0.34;
+    }
+    document.body.classList.remove("is-entered");
+    document.body.classList.add("is-intro");
+    void document.body.offsetHeight;
+    requestAnimationFrame(() => {
+      introStartTs = performance.now(); // Lock WebGL/Canvas clock to exact CSS transition start!
+      document.body.classList.add("is-entered");
+      document.body.classList.remove("is-intro");
+    });
+  }
+
+  function formatClock(h) {
+    const norm = ((h % 24) + 24) % 24;
+    const hh = Math.floor(norm);
+    const mm = Math.floor((norm - hh) * 60);
+    return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  }
+
+  function updateDockUI() {
+    playBtn.classList.toggle("is-active", mode === "timelapse");
+    liveBtn.classList.toggle("is-active", mode === "live");
+    presetBtns.forEach((b) => {
+      const h = parseFloat(b.dataset.hour);
+      b.classList.toggle("is-active", mode === "manual" && Math.abs(targetHour - h) < 0.45);
+    });
+    hourSlider.value = (((currentHour % 24) + 24) % 24).toFixed(2);
+    clockLabel.textContent = formatClock(currentHour);
+  }
+
+  replayBtn.addEventListener("click", () => triggerOpening(true));
+  playBtn.addEventListener("click", () => {
+    mode = mode === "timelapse" ? "manual" : "timelapse";
+    targetHour = currentHour;
+    updateDockUI();
+  });
+  liveBtn.addEventListener("click", () => {
+    mode = "live";
+    finishIntroNow();
+    const now = new Date();
+    targetHour = now.getHours() + now.getMinutes() / 60;
+    updateDockUI();
+  });
+  presetBtns.forEach((b) => b.addEventListener("click", () => {
+    mode = "manual";
+    finishIntroNow();
+    targetHour = parseFloat(b.dataset.hour);
+    updateDockUI();
+  }));
+  const CYCLE_HOURS = [10.5, 17.8, 19.6, 23.4];
+  let cycleIdx = 0;
+  cycleBtn.addEventListener("click", () => {
+    mode = "manual";
+    finishIntroNow();
+    cycleIdx = (cycleIdx + 1) % CYCLE_HOURS.length;
+    targetHour = CYCLE_HOURS[cycleIdx];
+    updateDockUI();
+  });
+  hourSlider.addEventListener("input", () => {
+    mode = "manual";
+    finishIntroNow();
+    currentHour = parseFloat(hourSlider.value);
+    targetHour = currentHour;
+    updateDockUI();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "h" || e.key === "H") timeDock.classList.toggle("is-hidden");
+    else if (e.key === "r" || e.key === "R") triggerOpening(true);
+    else if (e.key === " ") {
+      e.preventDefault();
+      mode = mode === "timelapse" ? "manual" : "timelapse";
+      targetHour = currentHour;
+      updateDockUI();
+    }
+  });
+
+  /* ==================== 120+ FPS RENDER LOOP ==================== */
+  let fpsFrames = 0;
+  let fpsStart = performance.now();
+  let lastTs = fpsStart;
+  let lastDomTs = 0;
+
+  function render(ts) {
+    requestAnimationFrame(render);
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    elapsed += dt;
+
+    fpsFrames++;
+    if (ts - fpsStart >= 450) {
+      fpsLabel.textContent = `${Math.round((fpsFrames * 1000) / (ts - fpsStart))} fps`;
+      fpsFrames = 0;
+      fpsStart = ts;
+    }
+
+    if (loadedCount < 3) return;
+
+    // Wall-clock locked to exact CSS transition start (zero desync at any FPS!)
+    introAge = reducedMotion ? INTRO_HOLD_MORNING : Math.min(INTRO_HOLD_MORNING, Math.max(0, (ts - introStartTs) / 1000));
+    // World radial pixel-mosaic reveal completes over 0.00s -> 1.00s (exact @demogrgn_ cadence!)
+    const worldReveal = Math.min(1.0, introAge / 1.00);
+
+    curMx += (mouseX - curMx) * Math.min(1, dt * 4.0);
+    curMy += (mouseY - curMy) * Math.min(1, dt * 4.0);
+
+    if (mode === "timelapse") {
+      // Hold crisp Morning during the 2.0s reveal + brief 0.5s beat, then silky 24h morph!
+      if (introAge >= INTRO_HOLD_MORNING) {
+        currentHour = (currentHour + dt * 2.4) % 24;
+        targetHour = currentHour;
+      }
+    } else if (mode === "live") {
+      const now = new Date();
+      targetHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+      let diff = targetHour - currentHour;
+      if (diff > 12) diff -= 24;
+      if (diff < -12) diff += 24;
+      currentHour = (currentHour + diff * Math.min(1, dt * 5.0) + 24) % 24;
+    } else {
+      let diff = targetHour - currentHour;
+      if (diff > 12) diff -= 24;
+      if (diff < -12) diff += 24;
+      currentHour = (currentHour + diff * Math.min(1, dt * 6.5) + 24) % 24;
+    }
+
+    const s = sampleHour(currentHour);
+    // Static locked camera matching @demogrgn_ (zero zoom/pan jitter during opening reveal!)
+    const zoom = 1.022;
+    const exposure = 1.0;
+    const paraX = curMx * 0.011;
+    const paraY = curMy * 0.008;
+
+    // 1. Single-pass GPU WebGL background render (<0.3ms!)
+    gl.uniform3f(U.weights, s.wM, s.wS, s.wN);
+    gl.uniform2f(U.parallax, paraX, paraY);
+    gl.uniform1f(U.zoom, zoom);
+    gl.uniform1f(U.exposure, exposure);
+    gl.uniform1f(U.time, elapsed);
+    gl.uniform1f(U.lantern, s.lan);
+    gl.uniform1f(U.nightGrade, s.ng);
+    gl.uniform1f(U.stars, s.st);
+    gl.uniform1f(U.reveal, worldReveal);
+    gl.uniform2f(U.coverScale, coverScaleX, coverScaleY);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 2. Razor-sharp high-DPI 3D voxel foreground sakura & maple branches
+    // During intro (0.45s -> 1.85s): materialize IN-PLACE voxel-by-voxel like @demogrgn_ (no sliding in!)
+    // After intro (>= 1.85s): ultra-fast 3-drawImage pre-baked Retina sprites!
+    fgCtx.clearRect(0, 0, W, H);
+    const viewW = W / coverScaleX;
+    const viewH = H / coverScaleY;
+    const baseOx = (W - viewW * zoom) * 0.5;
+    const baseOy = (H - viewH * zoom) * 0.5;
+    const scale = viewW / 1344;
+
+    if (introAge < 1.88) {
+      // Dynamic in-place voxel-by-voxel crystallization matching intro_c_00 -> intro_c_08!
+      for (let i = 0; i < branchSprites.length; i++) {
+        const bs = branchSprites[i];
+        const m = bs.meta;
+        const sway = Math.sin(elapsed * m.swayFreq + m.phase) * m.swayAmp;
+        const px = baseOx - paraX * m.para * viewW * zoom;
+        const py = baseOy - paraY * m.para * viewH * zoom;
+        const stateKey = s.wN > 0.5 ? "n" : (s.wS > 0.5 ? "s" : "m");
+        const pal = VOXEL_PALETTES[m.data.kind][stateKey];
+
+        fgCtx.save();
+        fgCtx.translate(px + bs.pivX * zoom, py + bs.pivY * zoom);
+        fgCtx.rotate(sway);
+        fgCtx.scale(zoom, zoom);
+        fgCtx.translate(-bs.pivX, -bs.pivY);
+
+        // Reveal twigs once branch hits ~55% voxel density
+        if (introAge > 1.12) {
+          fgCtx.globalAlpha = Math.min(1, (introAge - 1.12) / 0.45);
+          fgCtx.strokeStyle = pal.bark;
+          fgCtx.lineCap = "round";
+          fgCtx.lineJoin = "round";
+          for (const twig of m.data.twigs) {
+            for (let k = 0; k < twig.length - 1; k++) {
+              fgCtx.lineWidth = Math.max(1.8, (5.2 - k * 1.3) * scale);
+              fgCtx.beginPath();
+              fgCtx.moveTo(twig[k][0] * viewW, twig[k][1] * viewH);
+              fgCtx.lineTo(twig[k + 1][0] * viewW, twig[k + 1][1] * viewH);
+              fgCtx.stroke();
+            }
+          }
+          fgCtx.globalAlpha = 1;
+        }
+
+        const voxels = m.data.voxels;
+        for (let k = 0; k < voxels.length; k++) {
+          const v = voxels[k];
+          const age = introAge - v.revealT;
+          if (age <= 0) continue;
+          const pop = Math.min(1, age / 0.16);
+          const sz = v.size * scale * (0.68 + 0.32 * pop);
+          const colors = age < 0.11 ? pal.tones[0] : pal.tones[v.toneIdx];
+          fgCtx.globalAlpha = pop;
+          drawCrispVoxel(fgCtx, v.x * viewW, v.y * viewH, sz, colors, v.rot);
+        }
+        fgCtx.globalAlpha = 1;
+        fgCtx.restore();
+      }
+
+      // Subtle in-place Bayer pixel-dither sparkle overlay over each UI stage during its dissolve window
+      for (let i = 0; i < UI_STAGES.length; i++) {
+        const st = UI_STAGES[i];
+        if (!st.el || introAge < st.t0 || introAge > st.t1) continue;
+        const p = (introAge - st.t0) / (st.t1 - st.t0); // 0 -> 1
+        const density = Math.sin(p * Math.PI); // peaks mid-dissolve then clears to 0
+        const rect = (st.boxEl || st.el).getBoundingClientRect();
+        if (rect.width <= 0) continue;
+        const step = 6;
+        fgCtx.fillStyle = st.tint;
+        const cols = Math.ceil(rect.width / step);
+        const rows = Math.ceil(rect.height / step);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const h = Math.sin((c * 127.1 + r * 311.7 + i * 53.3)) * 43758.5453;
+            const frac = h - Math.floor(h);
+            // Dissolve speckles thin out smoothly as p approaches 1
+            if (frac < density * (1.0 - p * 0.65) * 0.42) {
+              fgCtx.fillRect(rect.left + c * step, rect.top + r * step, 4, 4);
+            }
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < branchSprites.length; i++) {
+        const bs = branchSprites[i];
+        const m = bs.meta;
+        const sway = Math.sin(elapsed * m.swayFreq + m.phase) * m.swayAmp;
+        const px = baseOx - paraX * m.para * viewW * zoom;
+        const py = baseOy - paraY * m.para * viewH * zoom;
+
+        fgCtx.save();
+        fgCtx.translate(px + bs.pivX * zoom, py + bs.pivY * zoom);
+        fgCtx.rotate(sway);
+        fgCtx.scale(zoom, zoom);
+        fgCtx.translate(-bs.pivX, -bs.pivY);
+
+        if (s.wM > 0.01) {
+          fgCtx.globalAlpha = s.wM;
+          fgCtx.drawImage(bs.m.canvas, bs.m.bx, bs.m.by, bs.m.bw, bs.m.bh);
+        }
+        if (s.wS > 0.01) {
+          fgCtx.globalAlpha = s.wS;
+          fgCtx.drawImage(bs.s.canvas, bs.s.bx, bs.s.by, bs.s.bw, bs.s.bh);
+        }
+        if (s.wN > 0.01) {
+          fgCtx.globalAlpha = s.wN;
+          fgCtx.drawImage(bs.n.canvas, bs.n.bx, bs.n.by, bs.n.bw, bs.n.bh);
+        }
+        fgCtx.restore();
+      }
+    }
+    fgCtx.globalAlpha = 1;
+
+    // Drifting crisp cherry blossom petals & voxel flecks (emerge once world opens!)
+    const petalReveal = Math.max(0, Math.min(1, (introAge - 0.55) / 0.9));
+    const pPink = lerpRgb([251, 186, 220], [180, 114, 170], s.wN * 0.9);
+    const pLight = lerpRgb([255, 244, 250], [218, 166, 212], s.wN * 0.9);
+    const pAlpha = lerp(0.92, 0.72, s.wN) * petalReveal;
+
+    if (pAlpha > 0.01) {
+      for (let i = 0; i < PETALS.length; i++) {
+        const p = PETALS[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vrot * dt;
+        if (p.x > 1.05) p.x = -0.05;
+        if (p.y > 1.05) { p.y = -0.05; p.x = (p.x + 0.37) % 1; }
+        const dx = p.x * W + Math.sin(elapsed * 2.1 + p.wobble) * 14 - curMx * 18;
+        const dy = p.y * H - curMy * 11;
+        fgCtx.save();
+        fgCtx.translate(dx, dy);
+        fgCtx.rotate(p.rot);
+        fgCtx.globalAlpha = pAlpha;
+        fgCtx.fillStyle = p.isLight ? pLight : pPink;
+        if (p.isVoxel) {
+          fgCtx.fillRect(-p.size * 0.65, -p.size * 0.55, p.size * 1.3, p.size * 1.1);
+        } else {
+          fgCtx.beginPath();
+          fgCtx.ellipse(0, 0, p.size, p.size * 0.54, 0, 0, Math.PI * 2);
+          fgCtx.fill();
+        }
+        fgCtx.restore();
+      }
+      fgCtx.globalAlpha = 1;
+    }
+
+    // 3. Throttled DOM typography polarity update (10Hz)
+    if (ts - lastDomTs >= 80 && Math.abs(currentHour - lastDomHour) > 0.025) {
+      lastDomTs = ts;
+      lastDomHour = currentHour;
+      hourSlider.value = currentHour.toFixed(2);
+      clockLabel.textContent = formatClock(currentHour);
+      heroH1.style.color = lerpRgb([24, 24, 27], [255, 255, 255], s.tl);
+      heroH1.style.textShadow = s.tl > 0.35 ? `0 4px 28px rgba(15, 12, 41, ${(0.48 * s.tl).toFixed(2)})` : "none";
+      heroSub.style.color = lerpRgb([71, 85, 105], [241, 245, 249], s.tl);
+      heroSub.style.textShadow = s.tl > 0.35 ? `0 2px 16px rgba(15, 12, 41, ${(0.44 * s.tl).toFixed(2)})` : "none";
+      trustRow.style.color = lerpRgb([51, 65, 85], [248, 250, 252], s.tl);
+      trustRow.style.textShadow = s.tl > 0.35 ? `0 2px 14px rgba(15, 12, 41, ${(0.46 * s.tl).toFixed(2)})` : "none";
+    }
+  }
+
+  /* ==================== DETERMINISTIC 60FPS VIDEO CAPTURE HOOK (?record=1) ==================== */
+  if (RECORD_MODE) {
+    document.body.classList.remove("is-intro");
+    document.body.classList.remove("is-entered");
+    // Disable CSS transitions so JS drives exact frame-accurate opacity/blur at 60.000 fps
+    for (const st of UI_STAGES) {
+      if (st.el) {
+        st.el.style.transition = "none";
+        st.el.style.opacity = "0";
+      }
+    }
+    const smooth = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const easeOut = (t) => 1 - Math.pow(1 - t, 2.2);
+
+    window.__renderAt = (tSec, dtStep = 1 / 60) => {
+      if (loadedCount < 3) return false;
+      elapsed = tSec;
+      introAge = Math.min(INTRO_HOLD_MORNING, Math.max(0, tSec));
+      const worldReveal = Math.min(1.0, introAge / 1.00);
+
+      // Crafted 9.2s showcase timeline:
+      // 0.00-2.80s: Morning reveal + crisp Morning hold
+      // 2.80-5.15s: Morning (14.5h) -> Golden-Rose Sunset (17.8h)
+      // 5.15-7.25s: Sunset (17.8h) -> Violet Dusk -> Starry Midnight (23.4h)
+      // 7.25-9.20s: Dramatic Starry Midnight hold (lantern flicker, stars twinkle, rippling pond)
+      if (tSec < 2.80) {
+        currentHour = 10.5;
+      } else if (tSec < 5.15) {
+        currentHour = lerp(14.5, 17.8, smooth(2.80, 5.15, tSec));
+      } else if (tSec < 7.25) {
+        currentHour = lerp(17.8, 23.4, smooth(5.15, 7.25, tSec));
+      } else {
+        currentHour = 23.4;
+      }
+
+      // 100% locked static camera during opening, then ultra-subtle living breath parallax
+      const breathAmp = smooth(1.90, 3.00, tSec);
+      curMx = Math.sin((tSec - 1.9) * 0.62) * 0.24 * breathAmp;
+      curMy = Math.cos((tSec - 1.9) * 0.44) * 0.14 * breathAmp;
+
+      const s = sampleHour(currentHour);
+      const zoom = 1.022;
+      const paraX = curMx * 0.011;
+      const paraY = curMy * 0.008;
+
+      // 1. WebGL background frame
+      gl.uniform3f(U.weights, s.wM, s.wS, s.wN);
+      gl.uniform2f(U.parallax, paraX, paraY);
+      gl.uniform1f(U.zoom, zoom);
+      gl.uniform1f(U.exposure, 1.0);
+      gl.uniform1f(U.time, elapsed);
+      gl.uniform1f(U.lantern, s.lan);
+      gl.uniform1f(U.nightGrade, s.ng);
+      gl.uniform1f(U.stars, s.st);
+      gl.uniform1f(U.reveal, worldReveal);
+      gl.uniform2f(U.coverScale, coverScaleX, coverScaleY);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      // 2. Exact 6-step in-place UI dissolve locked to tSec
+      for (let i = 0; i < UI_STAGES.length; i++) {
+        const st = UI_STAGES[i];
+        if (!st.el) continue;
+        const p = Math.max(0, Math.min(1, (tSec - st.t0) / (st.t1 - st.t0)));
+        const ep = easeOut(p);
+        st.el.style.opacity = ep.toFixed(4);
+        const blurPx = (1 - ep) * 2.4;
+        st.el.style.filter = blurPx > 0.04 ? `blur(${blurPx.toFixed(2)}px)` : "none";
+      }
+
+      // 3. Smooth per-frame typography polarity shift (60fps, zero stepping!)
+      heroH1.style.color = lerpRgb([24, 24, 27], [255, 255, 255], s.tl);
+      heroH1.style.textShadow = s.tl > 0.35 ? `0 4px 28px rgba(15, 12, 41, ${(0.48 * s.tl).toFixed(3)})` : "none";
+      heroSub.style.color = lerpRgb([71, 85, 105], [241, 245, 249], s.tl);
+      heroSub.style.textShadow = s.tl > 0.35 ? `0 2px 16px rgba(15, 12, 41, ${(0.44 * s.tl).toFixed(3)})` : "none";
+      trustRow.style.color = lerpRgb([51, 65, 85], [248, 250, 252], s.tl);
+      trustRow.style.textShadow = s.tl > 0.35 ? `0 2px 14px rgba(15, 12, 41, ${(0.46 * s.tl).toFixed(3)})` : "none";
+
+      // 4. Foreground crisp 3D voxel branches + UI pixel-dither speckles + petals
+      fgCtx.clearRect(0, 0, W, H);
+      const viewW = W / coverScaleX;
+      const viewH = H / coverScaleY;
+      const baseOx = (W - viewW * zoom) * 0.5;
+      const baseOy = (H - viewH * zoom) * 0.5;
+      const scale = viewW / 1344;
+
+      if (introAge < 1.88) {
+        for (let i = 0; i < branchSprites.length; i++) {
+          const bs = branchSprites[i];
+          const m = bs.meta;
+          const sway = Math.sin(elapsed * m.swayFreq + m.phase) * m.swayAmp;
+          const px = baseOx - paraX * m.para * viewW * zoom;
+          const py = baseOy - paraY * m.para * viewH * zoom;
+          const pal = VOXEL_PALETTES[m.data.kind].m;
+
+          fgCtx.save();
+          fgCtx.translate(px + bs.pivX * zoom, py + bs.pivY * zoom);
+          fgCtx.rotate(sway);
+          fgCtx.scale(zoom, zoom);
+          fgCtx.translate(-bs.pivX, -bs.pivY);
+
+          if (introAge > 1.12) {
+            fgCtx.globalAlpha = Math.min(1, (introAge - 1.12) / 0.45);
+            fgCtx.strokeStyle = pal.bark;
+            fgCtx.lineCap = "round";
+            fgCtx.lineJoin = "round";
+            for (const twig of m.data.twigs) {
+              for (let k = 0; k < twig.length - 1; k++) {
+                fgCtx.lineWidth = Math.max(1.8, (5.2 - k * 1.3) * scale);
+                fgCtx.beginPath();
+                fgCtx.moveTo(twig[k][0] * viewW, twig[k][1] * viewH);
+                fgCtx.lineTo(twig[k + 1][0] * viewW, twig[k + 1][1] * viewH);
+                fgCtx.stroke();
+              }
+            }
+            fgCtx.globalAlpha = 1;
+          }
+
+          const voxels = m.data.voxels;
+          for (let k = 0; k < voxels.length; k++) {
+            const v = voxels[k];
+            const age = introAge - v.revealT;
+            if (age <= 0) continue;
+            const pop = Math.min(1, age / 0.16);
+            const sz = v.size * scale * (0.68 + 0.32 * pop);
+            const colors = age < 0.11 ? pal.tones[0] : pal.tones[v.toneIdx];
+            fgCtx.globalAlpha = pop;
+            drawCrispVoxel(fgCtx, v.x * viewW, v.y * viewH, sz, colors, v.rot);
+          }
+          fgCtx.globalAlpha = 1;
+          fgCtx.restore();
+        }
+
+        for (let i = 0; i < UI_STAGES.length; i++) {
+          const st = UI_STAGES[i];
+          if (!st.el || introAge < st.t0 || introAge > st.t1) continue;
+          const p = (introAge - st.t0) / (st.t1 - st.t0);
+          const density = Math.sin(p * Math.PI);
+          const rect = (st.boxEl || st.el).getBoundingClientRect();
+          if (rect.width <= 0) continue;
+          const step = 6;
+          fgCtx.fillStyle = st.tint;
+          const cols = Math.ceil(rect.width / step);
+          const rows = Math.ceil(rect.height / step);
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const h = Math.sin((c * 127.1 + r * 311.7 + i * 53.3)) * 43758.5453;
+              const frac = h - Math.floor(h);
+              if (frac < density * (1.0 - p * 0.65) * 0.42) {
+                fgCtx.fillRect(rect.left + c * step, rect.top + r * step, 4, 4);
+              }
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < branchSprites.length; i++) {
+          const bs = branchSprites[i];
+          const m = bs.meta;
+          const sway = Math.sin(elapsed * m.swayFreq + m.phase) * m.swayAmp;
+          const px = baseOx - paraX * m.para * viewW * zoom;
+          const py = baseOy - paraY * m.para * viewH * zoom;
+
+          fgCtx.save();
+          fgCtx.translate(px + bs.pivX * zoom, py + bs.pivY * zoom);
+          fgCtx.rotate(sway);
+          fgCtx.scale(zoom, zoom);
+          fgCtx.translate(-bs.pivX, -bs.pivY);
+
+          if (s.wM > 0.01) {
+            fgCtx.globalAlpha = s.wM;
+            fgCtx.drawImage(bs.m.canvas, bs.m.bx, bs.m.by, bs.m.bw, bs.m.bh);
+          }
+          if (s.wS > 0.01) {
+            fgCtx.globalAlpha = s.wS;
+            fgCtx.drawImage(bs.s.canvas, bs.s.bx, bs.s.by, bs.s.bw, bs.s.bh);
+          }
+          if (s.wN > 0.01) {
+            fgCtx.globalAlpha = s.wN;
+            fgCtx.drawImage(bs.n.canvas, bs.n.bx, bs.n.by, bs.n.bw, bs.n.bh);
+          }
+          fgCtx.restore();
+        }
+      }
+      fgCtx.globalAlpha = 1;
+
+      // Deterministic drifting sakura petals
+      const petalReveal = Math.max(0, Math.min(1, (introAge - 0.55) / 0.9));
+      const pPink = lerpRgb([251, 186, 220], [180, 114, 170], s.wN * 0.9);
+      const pLight = lerpRgb([255, 244, 250], [218, 166, 212], s.wN * 0.9);
+      const pAlpha = lerp(0.92, 0.72, s.wN) * petalReveal;
+      if (pAlpha > 0.01) {
+        for (let i = 0; i < PETALS.length; i++) {
+          const p = PETALS[i];
+          p.x += p.vx * dtStep;
+          p.y += p.vy * dtStep;
+          p.rot += p.vrot * dtStep;
+          if (p.x > 1.05) p.x = -0.05;
+          if (p.y > 1.05) { p.y = -0.05; p.x = (p.x + 0.37) % 1; }
+          const dx = p.x * W + Math.sin(elapsed * 2.1 + p.wobble) * 14 - curMx * 18;
+          const dy = p.y * H - curMy * 11;
+          fgCtx.save();
+          fgCtx.translate(dx, dy);
+          fgCtx.rotate(p.rot);
+          fgCtx.globalAlpha = pAlpha;
+          fgCtx.fillStyle = p.isLight ? pLight : pPink;
+          if (p.isVoxel) {
+            fgCtx.fillRect(-p.size * 0.65, -p.size * 0.55, p.size * 1.3, p.size * 1.1);
+          } else {
+            fgCtx.beginPath();
+            fgCtx.ellipse(0, 0, p.size, p.size * 0.54, 0, 0, Math.PI * 2);
+            fgCtx.fill();
+          }
+          fgCtx.restore();
+        }
+        fgCtx.globalAlpha = 1;
+      }
+      gl.finish();
+      return true;
+    };
+  } else {
+    updateDockUI();
+    requestAnimationFrame(render);
+  }
+})();
+</script>
+</body>
+</html>
